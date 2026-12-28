@@ -16,7 +16,9 @@ impl<'a> Textures<'a> {
     pub fn new(rbb: &'a Rbb) -> Self {
         let mut ids: HashMap<String, Vec<usize>> = HashMap::new();
         for i in (0..rbb.len()).filter(|&i| matches!(rbb.types[i].as_str(), "qtx" | "ctx")) {
-            ids.entry(str_at(&rbb.get(i), 0x60, 32).trim_end_matches(".qtx").to_lowercase()).or_default().push(i);
+            ids.entry(str_at(&rbb.start(i, 0x80), 0x60, 32).trim_end_matches(".qtx").to_lowercase())
+                .or_default()
+                .push(i);
         }
         Textures { rbb, ids }
     }
