@@ -1,0 +1,39 @@
+[package]
+name = "ok_garouden_converter"
+version = "0.1.0"
+edition = "2024"
+description = "Converts your own Garouden Breakblow: Fist or Twist disc image (PlayStation 2, Japan, SLPS-25747) into glTF fighters and arenas, OGG, WAV, MP4, PNG and JSON, with a browser viewer, for OpenKumite"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "garouden_convert"
+path = "src/main.rs"
+
+[dependencies]
+ok_converter_common = { git = "https://github.com/openkumite/ok_converter_common", branch = "main", default-features = false, features = ["disc"] }
+anyhow = "1"
+encoding_rs = "0.8"
+flate2 = "1"
+glam = "0.34"
+png = "0.18"
+rayon = "1.12"
+serde_json = "1"
+
+[dev-dependencies]
+cargo-husky = { version = "1.5.0", default-features = false, features = ["user-hooks"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+# shortcut: the readers index the disc's data directly, so a damaged disc stops the program with a panic; read it
+# checked (indexing_slicing = "deny", as the sibling converters) before OpenKumite embeds this crate
+
+[profile.release]
+debug = 1
+
+[profile.dev]
+opt-level = 2

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garouden asset viewer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/"}}</script>
+</head>
+<body>
+<header>
+  <h1>餓狼伝 <span>Breakblow: Fist or Twist</span></h1>
+  <nav role="tablist" aria-label="Asset type"></nav>
+</header>
+<main>
+  <aside id="browser">
+    <div class="filters">
+      <input id="search" type="search" placeholder="Filter by name" aria-label="Filter by name">
+      <select id="group" aria-label="Group"></select>
+    </div>
+    <p id="count" aria-live="polite"></p>
+    <ul id="list"></ul>
+  </aside>
+  <section id="stage">
+    <div id="view3d" hidden></div>
+    <div id="grid" hidden></div>
+    <div id="media" hidden></div>
+    <p id="status" role="status"></p>
+  </section>
+  <aside id="panel" hidden></aside>
+</main>
+<dialog id="zoom"><form method="dialog"><button>Close</button></form><img alt=""><p></p></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
