@@ -11,8 +11,9 @@ look through them. It is one of the converters of [OpenKumite](https://github.co
 > legally obtained disc, which the converter reads on your computer. Do not ask for, or share, disc images or converted
 > files.
 
-**OpenKumite cannot play this game yet.** There is no pack for the engine: move lists, hit data and the computer's play
-are not decoded.
+To play it in OpenKumite, use [ok_garouden_pak_builder](https://github.com/openkumite/ok_garouden_pak_builder), which
+makes a pak with this converter. The game's own move lists, hit data and computer play are not decoded: the pak has its
+own rules.
 
 ## Usage
 
@@ -44,8 +45,8 @@ Units are metres.
 - The viewer's playback of the particle tables is an interpretation: the numbers are the game's, their exact use is not known.
 - Arms are posed by solving the game's IK; the upper arm's roll can be some degrees off (16 in one reference pose).
 - glTF has no additive or subtractive blending: those surfaces use alpha instead. Vertex colours brighter than neutral are cut.
-- Not converted: the second texture layer (reflections), face and damage morphs, material colour animation, collision
-  and camera data.
+- Not converted: the second texture layer (reflections), face and damage morphs, material colour animation and camera data.
+  An arena's walls are in `arenas.json`.
 - Four fighters (c90 to c93) and the arenas have no names that were found on the disc; the fighters' are taken from their
   textures.
 

@@ -30,7 +30,8 @@ unsafe_code = "forbid"
 unwrap_used = "deny"
 expect_used = "deny"
 # shortcut: the readers index the disc's data directly, so a damaged disc stops the program with a panic; read it
-# checked (indexing_slicing = "deny", as the sibling converters) before OpenKumite embeds this crate
+# checked (indexing_slicing = "deny", as the sibling converters) if anything but the pak builder, which OpenKumite runs
+# apart and whose panic it reports, embeds this crate
 
 [profile.release]
 debug = 1

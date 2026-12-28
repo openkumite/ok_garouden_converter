@@ -1,7 +1,7 @@
 //! Turns archive resources into GLB files: fighters, arenas, props and menu scenes.
 use crate::{disc::*, glb::*, model, model::*, motion, motion::*, tex};
 use glam::{EulerRot, Quat};
-use ok_converter_common::io::{StdFs, Vfs};
+use ok_converter_common::io::Vfs;
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::{collections::HashMap, ops::Range};
@@ -51,7 +51,7 @@ fn costumes(r: &Rbb, c: usize) -> Vec<(String, usize)> {
     v
 }
 
-pub fn fighters(r: &Rbb, out: &StdFs, names: &HashMap<usize, (String, String)>) -> Result<Vec<Value>> {
+pub fn fighters(r: &Rbb, out: &dyn Vfs, names: &HashMap<usize, (String, String)>) -> Result<Vec<Value>> {
     let textures = Textures::new(r);
     let list: Vec<usize> = (1..100).filter(|&c| !costumes(r, c).is_empty()).collect();
     let shared: Vec<_> =
@@ -120,7 +120,35 @@ fn source_name(b: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(&low[start..end]).into())
 }
 
-pub fn arenas(r: &Rbb, out: &StdFs) -> Result<Value> {
+/// Where fighters can stand, in metres: the outline around the middle, then what is in the way inside it. An arena has
+/// four collision files (polygon count, then each one's corner count and corners in centimetres): the walls by their
+/// use, and last the camera's, which is not read.
+fn walls<B: AsRef<[u8]>>(files: impl Iterator<Item = B>) -> Vec<Vec<[f32; 2]>> {
+    let (mut outline, mut inside) = (vec![], vec![]);
+    for b in files {
+        let b = b.as_ref();
+        let mut at = 4;
+        for _ in 0..f32_at(b, 0) as usize {
+            let n = f32_at(b, at) as usize;
+            let corner = |i: usize| [0, 8].map(|k| f32_at(b, at + 4 + i * 12 + k) / 100.0);
+            let shape: Vec<[f32; 2]> = (0..n).map(corner).collect();
+            at += 4 + n * 12;
+            let turns = (0..n).filter(|&i| {
+                let ([ax, az], [bx, bz]) = (shape[i], shape[(i + 1) % n]);
+                (az > 0.0) != (bz > 0.0) && ax - az * (bx - ax) / (bz - az) > 0.0
+            });
+            if turns.count() % 2 == 1 { outline.push(shape) } else { inside.push(shape) }
+        }
+    }
+    outline.truncate(1); // the same walls again, for another use
+    let reach = outline.iter().flatten().flatten().fold(0.0f32, |m, v| m.max(v.abs()));
+    inside.retain(|s| s.iter().flatten().all(|v| v.abs() <= reach)); // unused files hold a triangle far outside
+    inside.dedup();
+    outline.extend(inside);
+    outline
+}
+
+pub fn arenas(r: &Rbb, out: &dyn Vfs) -> Result<Value> {
     let textures = Textures::new(r);
     // every arena group begins with its collision files
     let starts: Vec<usize> = (3018..5209).filter(|&i| r.types[i] == "cll" && r.types[i - 1] != "cll").collect();
@@ -171,19 +199,20 @@ pub fn arenas(r: &Rbb, out: &StdFs) -> Result<Value> {
                     animate(&mut glb, &m.name, &m, &on);
                 }
             }
+            let walls = walls(ids("cll").iter().take(3).map(|&i| r.get(i)));
             let clips = glb.animation_count();
             let file = format!("models/arenas/ring{ring:02}.glb");
             out.write(&file, &glb.finish()?)?;
             println!("  {file}: {} parts, {clips} animations", rigs.len());
             let shot = textures.ids.get(&format!("ss_ring{ring:02}")).map(|v| v[0]);
-            Ok(Some(json!({"file": file, "id": format!("ring{ring:02}"), "name": format!("Ring {ring:02}"), "clips": clips, "shot": shot})))
+            Ok(Some(json!({"file": file, "id": format!("ring{ring:02}"), "name": format!("Ring {ring:02}"), "clips": clips, "shot": shot, "walls": walls})))
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(items.into_iter().flatten().collect())
 }
 
 /// Menu and overlay scenes, the bone-break cut-in and loose props.
-pub fn others(r: &Rbb, out: &StdFs) -> Result<Vec<Value>> {
+pub fn others(r: &Rbb, out: &dyn Vfs) -> Result<Vec<Value>> {
     let textures = Textures::new(r);
     // (group label, model id, resources that belong to it)
     let mut jobs: Vec<(&str, usize, Range<usize>)> = vec![("Props", 2367, 2355..2378), ("Props", 2368, 2355..2378)];
@@ -221,8 +250,8 @@ pub fn others(r: &Rbb, out: &StdFs) -> Result<Vec<Value>> {
     Ok(items.into_iter().flatten().collect())
 }
 
-/// Every texture as PNG; identical pictures are written once.
-pub fn images(r: &Rbb, out: &StdFs) -> Result<Value> {
+/// Every texture among the resources `ids` as PNG; identical pictures are written once.
+pub fn images(r: &Rbb, out: &dyn Vfs, ids: Range<usize>) -> Result<Value> {
     let group = |i: usize| match i {
         0..2355 => "Fighters",
         2355..3018 => "Common",
@@ -230,7 +259,7 @@ pub fn images(r: &Rbb, out: &StdFs) -> Result<Value> {
         5209..7062 => "Menus and story",
         _ => "Effects",
     };
-    let all: Vec<_> = (0..r.len())
+    let all: Vec<_> = ids
         .into_par_iter()
         .filter(|&i| matches!(r.types[i].as_str(), "qtx" | "ctx"))
         .filter_map(|i| tex::decode(&r.get(i)).map(|t| (i, t)))
@@ -247,4 +276,24 @@ pub fn images(r: &Rbb, out: &StdFs) -> Result<Value> {
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(json!(items))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn walls_are_the_outline_then_the_obstacles() {
+        let file = |shapes: &[&[[f32; 2]]]| -> Vec<u8> {
+            let corners = |s: &[[f32; 2]]| s.iter().flat_map(|c| [c[0], 0.0, c[1]]).collect::<Vec<_>>();
+            let body = shapes.iter().flat_map(|s| [vec![s.len() as f32], corners(s)].concat());
+            std::iter::once(shapes.len() as f32).chain(body).flat_map(f32::to_le_bytes).collect()
+        };
+        let room: &[[f32; 2]] = &[[-500.0, -400.0], [-500.0, 400.0], [500.0, 400.0], [500.0, -400.0]];
+        let (post, unused): (&[[f32; 2]], &[[f32; 2]]) = (
+            &[[300.0, 300.0], [350.0, 300.0], [300.0, 350.0]],
+            &[[-9000.0, -9001.0], [-9001.0, -9000.0], [-9000.0, -9000.0]],
+        );
+        let walls = super::walls([file(&[unused]), file(&[room]), file(&[post, room])].iter());
+        assert_eq!(walls.len(), 2);
+        assert_eq!((walls[0][2], walls[1][1]), ([5.0, 4.0], [3.5, 3.0]));
+    }
 }

@@ -95,6 +95,7 @@ impl Rbb {
         self.names.get(&c.sum()).copied()
     }
 
+    #[expect(clippy::len_without_is_empty)] // none is
     pub fn len(&self) -> usize {
         self.entries.len()
     }

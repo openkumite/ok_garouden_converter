@@ -60,13 +60,34 @@ pub fn stream_names(list: &[u8]) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Music as Ogg Opus through ffmpeg: the file it wrote.
+pub fn opus(out: &StdFs, name: &str, pcm: &[Vec<i16>]) -> Result<String> {
+    let file = format!("music/{name}.ogg");
+    std::fs::create_dir_all(out.path("music"))?;
+    let mut p = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-i", "-", "-c:a", "libopus", "-b:a", "160k"])
+        .arg(out.path(&file))
+        .stdin(Stdio::piped())
+        .spawn()
+        .context("cannot run ffmpeg")?;
+    p.stdin.take().context("no pipe to ffmpeg")?.write_all(&wav(pcm, RATE))?;
+    if !p.wait()?.success() {
+        bail!("ffmpeg failed on {name}");
+    }
+    Ok(file)
+}
+
+pub const RATE: u32 = 48000; // the game starts every stream at SPU pitch 0x1000
+
+/// Writes a song (its name, its two channels) and returns the file.
+pub type Song<'a> = &'a (dyn Fn(&str, &[Vec<i16>]) -> Result<String> + Sync);
+
 /// Returns (music manifest, voice manifest).
-pub fn streams(r: &Rbb, out: &StdFs) -> Result<(Value, Vec<Value>)> {
+pub fn streams(r: &Rbb, out: &dyn Vfs, song: Song) -> Result<(Value, Vec<Value>)> {
     let names = stream_names(&r.get(0));
     if names.len() + 1 != r.len() {
         bail!("stream list does not match the archive");
     }
-    const RATE: u32 = 48000; // the game starts every stream at SPU pitch 0x1000
     let items = names
         .par_iter()
         .enumerate()
@@ -79,24 +100,11 @@ pub fn streams(r: &Rbb, out: &StdFs) -> Result<(Value, Vec<Value>)> {
                 vec![adpcm(b.chunks(16))]
             };
             let secs = pcm[0].len() as f32 / RATE as f32;
-            let data = wav(&pcm, RATE);
             let file = if *stereo {
-                let file = format!("music/{name}.ogg");
-                std::fs::create_dir_all(out.path("music"))?;
-                let mut p = Command::new("ffmpeg")
-                    .args(["-v", "error", "-y", "-i", "-", "-c:a", "libopus", "-b:a", "160k"])
-                    .arg(out.path(&file))
-                    .stdin(Stdio::piped())
-                    .spawn()
-                    .context("cannot run ffmpeg")?;
-                p.stdin.take().context("no pipe to ffmpeg")?.write_all(&data)?;
-                if !p.wait()?.success() {
-                    bail!("ffmpeg failed on {name}");
-                }
-                file
+                song(name, &pcm)?
             } else {
                 let file = format!("sfx/voices/{name}.wav");
-                out.write(&file, &data)?;
+                out.write(&file, &wav(&pcm, RATE))?;
                 file
             };
             Ok(json!({"file": file, "name": name, "secs": secs, "stereo": stereo}))
@@ -115,7 +123,7 @@ pub fn streams(r: &Rbb, out: &StdFs) -> Result<(Value, Vec<Value>)> {
 }
 
 /// Sound banks exist once per fighter pairing, so the same samples repeat hundreds of times: write each once.
-pub fn banks(r: &Rbb, out: &StdFs) -> Result<Vec<Value>> {
+pub fn banks(r: &Rbb, out: &dyn Vfs) -> Result<Vec<Value>> {
     type Use = (Vec<(usize, usize)>, usize, u32); // pairings, slot, rate
     let mut pairs = vec![];
     for a in 0..100 {

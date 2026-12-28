@@ -1,6 +1,6 @@
 //! Shift-JIS CSV tables: fighter names and particle effect definitions.
 use crate::{disc::*, tex};
-use ok_converter_common::io::{StdFs, Vfs};
+use ok_converter_common::io::Vfs;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
@@ -58,7 +58,7 @@ fn push(list: &mut Value, v: Value) {
     }
 }
 
-pub fn effects(r: &Rbb, out: &StdFs) -> Result<Value> {
+pub fn effects(r: &Rbb, out: &dyn Vfs) -> Result<Value> {
     let mut textures = Map::new();
     for t in (7064..r.len()).filter(|&i| r.types[i] == "qtx").filter_map(|i| tex::decode(&r.get(i))) {
         out.write(&format!("vfx/{}.png", t.name), &tex::png(&t)?)?;
